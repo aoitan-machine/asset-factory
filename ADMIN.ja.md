@@ -84,6 +84,12 @@ Windows、NVIDIAのGPU（12GB程度）、Tailscaleが前提。
 
 作業中の依頼があるときは、取り込みを次の回に回す。
 
+**試し場にする**（エージェントが一人で試す）：stagingの工場が、機械用アカウントのフォークのブランチを追うようにする。人が見るのはフォークから `main` へのプルリクエストだけになる。
+1. stagingのフォルダで `git remote add try https://github.com/<機械用アカウント>/asset-factory.git`
+2. stagingの `private\local.json` に `"deploy_remote": "try"` と `"deploy_branch": "<ブランチ名>"` を足す。フォークのブランチは、今stagingで動いている版から先に進んだものにする（`main` から作ればよい）
+3. フォークのブランチにpushされた版は、プルリクエストの確認なしで5分以内に載る。歴史の書き換え・`requirements*.txt`・`install.ps1`・`deploy.py`・`.gitignore` の変更・テストの失敗は、今までどおり取り込まない。エージェントには、`main` の新しい版はrebaseでなくmergeで取り込ませる
+4. 元に戻すときは、`local.json` から2つの行を消す。次の回から `origin` の `staging` を追う。`origin` の `staging` が今の版からまっすぐ先に進んでいなければ取り込まないので、そのときは手で合わせる
+
 **GitHubの設定**：`main` と `staging` に ruleset をかけてある（プルリクエストなしの変更・強制push・削除を禁止。例外なし。承認は0）。そのため、このPCから `main` に直接pushすることもできない。
 GitHubは、あなたの認証で動くエージェントとあなたを区別できない。pushできるトークン（Fine-grained PATの Contents: write）は、GitHubの説明ではプルリクエストのマージもできる。エージェントにマージさせないためには、エージェント用に別のGitHubアカウント（機械用アカウント）を作り、このリポジトリへの書き込み権限を与えない。エージェントは自分のフォークにpushしてプルリクエストを出し、マージは人がする。
 
