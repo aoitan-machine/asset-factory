@@ -176,13 +176,14 @@ def sfx(r, seed):
     """Stable Audio 3 Small-SFX（ComfyUI 標準ノード）。短い効果音を 1 つ作る"""
     desc = r["description"].strip().rstrip(".")
     if "tracktype:" not in desc.lower(): desc = "TrackType: SFX, " + desc
-    ask = float(r["seconds"]); gen_s = max(1.0, min(10.0, ask + 0.5))
+    ask = float(r["seconds"]); gen_s = max(2.0, min(10.0, ask + 1.0))
     return {"1": n("CheckpointLoaderSimple", ckpt_name="stable_audio_3_small_sfx.safetensors"),
+            "10": n("ModelComputeDtype", model=["1", 0], dtype="fp32"),
             "2": n("CLIPLoader", clip_name="t5gemma_b_b_ul2.safetensors", type="stable_audio", device="default"),
             "3": n("CLIPTextEncode", clip=["2", 0], text=desc),
             "4": n("CLIPTextEncode", clip=["2", 0], text=""),
             "5": n("ConditioningStableAudio", positive=["3", 0], negative=["4", 0], seconds_start=0.0, seconds_total=ask),
             "6": n("EmptyLatentAudio", seconds=gen_s, batch_size=1),
-            "7": n("KSampler", model=["1", 0], positive=["5", 0], negative=["5", 1], latent_image=["6", 0], seed=seed, steps=8, cfg=1.0, sampler_name="lcm", scheduler="simple", denoise=1.0),
+            "7": n("KSampler", model=["10", 0], positive=["5", 0], negative=["5", 1], latent_image=["6", 0], seed=seed, steps=8, cfg=1.0, sampler_name="lcm", scheduler="simple", denoise=1.0),
             "8": n("VAEDecodeAudio", samples=["7", 0], vae=["1", 2]),
             "9": n("SaveAudio", audio=["8", 0], filename_prefix="sfx")}

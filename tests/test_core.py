@@ -171,13 +171,16 @@ class Case(unittest.TestCase):
         self.assertTrue(g["3"]["inputs"]["text"].startswith("TrackType: SFX, "))
         self.assertEqual(g["5"]["class_type"], "ConditioningStableAudio")
         self.assertEqual(g["5"]["inputs"]["seconds_total"], 0.4)
-        self.assertGreaterEqual(g["6"]["inputs"]["seconds"], 1.0)
+        self.assertEqual(g["6"]["inputs"]["seconds"], 2.0)
+        self.assertEqual(g["10"]["class_type"], "ModelComputeDtype")
+        self.assertEqual(g["10"]["inputs"], {"model": ["1", 0], "dtype": "fp32"})
+        self.assertEqual(g["7"]["inputs"]["model"], ["10", 0])
         self.assertEqual(g["7"]["inputs"]["sampler_name"], "lcm")
         self.assertEqual(g["8"]["inputs"]["vae"], ["1", 2])
         self.assertEqual(g["9"]["class_type"], "SaveAudio")
         r2 = core.normalize(dict(SFX, description="TrackType: SFX, heavy drum impact hit", seconds=2.0)); g2 = gen.sfx(r2, 5678)
         self.assertFalse(g2["3"]["inputs"]["text"].startswith("TrackType: SFX, TrackType:"))
-        self.assertEqual(g2["6"]["inputs"]["seconds"], 2.5)
+        self.assertEqual(g2["6"]["inputs"]["seconds"], 3.0)
 
     def test_sfx_process(self):
         import av, io
@@ -194,6 +197,9 @@ class Case(unittest.TestCase):
         # 無音 -> not_silent 不合格
         _, _, c_sil = audio.process_sfx(np.zeros((2, int(0.5 * audio.SR)), np.float32), r)
         self.assertFalse(next(c for c in c_sil if c["check"] == "not_silent")["ok"])
+        # 一定 DC（NaN 落ちの -1.0 等） -> not_silent 不合格
+        _, _, c_dc = audio.process_sfx(np.full((2, int(0.5 * audio.SR)), -1.0, np.float32), r)
+        self.assertFalse(next(c for c in c_dc if c["check"] == "not_silent")["ok"])
         # 20ms超の弱いノイズ後に鳴る -> onset 不合格
         sr = audio.SR; pre_n = int(0.05 * sr); rng = np.random.default_rng(7)
         weak = (rng.standard_normal(pre_n) * 0.025).astype(np.float32)  # 約 -32 dB: audible_sfx (-35 dB閾値) に残るが onset_ms (-25 dB閾値) より低い
