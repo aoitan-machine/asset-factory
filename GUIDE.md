@@ -120,7 +120,7 @@ A rejected job or candidate gives only `sheet.png`, for looking, unless you set 
 
 **Post-processing.** Leading silence is trimmed (leaving 3 ms for a clean attack and a 2 ms fade-in), the tail gets a short fade-out, and loudness is leveled across all sound effects with peaks limited to -1.0 dBFS.
 
-**Checks.** The factory cannot hear whether the sound matches the prompt. It checks only: `not_silent` (above -45 LUFS before leveling), `onset` (starts within 20 ms of the beginning), `length` (stays near the requested `seconds`), and `peak` (-1.0 dBFS or lower). The best candidate has the fewest failed checks, then length closest to `seconds`.
+**Checks.** The factory cannot hear whether the sound matches the prompt. It checks only: `valid_signal` (raw waveform is finite and not flat/silent before trimming), `not_silent` (above -45 LUFS before leveling), `onset` (starts within 20 ms of the beginning), `length` (stays near the requested `seconds`), and `peak` (-1.0 dBFS or lower). The best candidate has the fewest failed checks, then length closest to `seconds`.
 
 **Files.** `sfx.ogg` (Ogg Opus, 48 kHz stereo, 128 kbps), `sfx.wav` (16-bit PCM, the same audio), `sheet.png` (waveform of each candidate on one time scale; cyan line = 20 ms onset limit, yellow line = asked length), and `manifest.json` (checks, measurements, model names, license note).
 

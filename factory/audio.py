@@ -173,12 +173,20 @@ def level_sfx(y, target, extra_db=3.0):
     return out
 
 
+RAW_STD_MIN = 1e-4
+
+
 def process_sfx(raw, r):
     """生成した効果音 (2,N) と依頼 -> (仕上げた音, 情報, 検品)"""
-    if not np.isfinite(raw).all(): raw = np.zeros_like(raw, dtype=np.float32)
-    elif raw.shape[1] > 0: raw = (raw - raw.mean(axis=1, keepdims=True)).astype(np.float32)
-    asked = float(r["seconds"]); start, end = audible_sfx(raw); before = sfx_lufs(raw[:, start:end]); checks = []
+    checks = []
     add = lambda k, ok, msg, fix="": checks.append(dict(check=k, ok=bool(ok), detail=msg, hint="" if ok else fix))
+    finite = bool(raw.size > 0 and np.isfinite(raw).all())
+    raw_std = float(np.std(raw)) if finite else 0.0
+    valid = finite and raw_std >= RAW_STD_MIN
+    add("valid_signal", valid, f"raw std {raw_std:.4f}" if valid else ("non-finite raw audio (NaN/Inf)" if not finite else f"flat or silent raw audio (std {raw_std:.2e} < {RAW_STD_MIN:.2e})"), "The audio model returned a broken or flat waveform. Try a longer seconds value or report to the factory owner.")
+    if not valid: raw = np.zeros_like(raw, dtype=np.float32)
+    elif raw.shape[1] > 0: raw = (raw - raw.mean(axis=1, keepdims=True)).astype(np.float32)
+    asked = float(r["seconds"]); start, end = audible_sfx(raw); before = sfx_lufs(raw[:, start:end])
     pre = min(start, int(.003 * SR)); s0 = start - pre; e0 = min(raw.shape[1], end + int(.03 * SR))
     y = raw[:, s0:e0].copy()
     if y.shape[1] > 0:

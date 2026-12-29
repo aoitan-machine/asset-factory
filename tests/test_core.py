@@ -169,42 +169,48 @@ class Case(unittest.TestCase):
         self.assertEqual(g["1"]["inputs"]["ckpt_name"], "stable_audio_3_small_sfx.safetensors")
         self.assertEqual(g["2"]["inputs"]["clip_name"], "t5gemma_b_b_ul2.safetensors")
         self.assertTrue(g["3"]["inputs"]["text"].startswith("TrackType: SFX, "))
-        self.assertTrue(g["3"]["inputs"]["text"].endswith(". Length: 1 second"))
-        self.assertNotIn("5", g)
-        self.assertEqual(g["6"]["inputs"]["seconds"], 1.0)
-        self.assertEqual(g["10"]["class_type"], "ModelComputeDtype")
-        self.assertEqual(g["10"]["inputs"], {"model": ["1", 0], "dtype": "fp32"})
-        self.assertEqual(g["11"]["class_type"], "VAEComputeDtype")
-        self.assertEqual(g["11"]["inputs"], {"vae": ["1", 2], "dtype": "fp32"})
-        self.assertEqual(g["7"]["inputs"]["model"], ["10", 0])
-        self.assertEqual(g["7"]["inputs"]["positive"], ["3", 0])
-        self.assertEqual(g["7"]["inputs"]["negative"], ["4", 0])
+        self.assertEqual(g["5"]["class_type"], "ConditioningStableAudio")
+        self.assertEqual(g["5"]["inputs"]["seconds_total"], 1.0)
+        self.assertEqual(g["6"]["inputs"]["seconds"], 3.0)
+        self.assertEqual(g["7"]["inputs"]["model"], ["1", 0])
+        self.assertEqual(g["7"]["inputs"]["positive"], ["5", 0])
+        self.assertEqual(g["7"]["inputs"]["negative"], ["5", 1])
         self.assertEqual(g["7"]["inputs"]["sampler_name"], "lcm")
-        self.assertEqual(g["8"]["inputs"]["vae"], ["11", 0])
+        self.assertEqual(g["8"]["inputs"]["vae"], ["1", 2])
         self.assertEqual(g["9"]["class_type"], "SaveAudio")
+        self.assertNotIn("ModelComputeDtype", [nd["class_type"] for nd in g.values()])
+        self.assertNotIn("VAEComputeDtype", [nd["class_type"] for nd in g.values()])
         r2 = core.normalize(dict(SFX, description="TrackType: SFX, heavy drum impact hit", seconds=2.0)); g2 = gen.sfx(r2, 5678)
         self.assertFalse(g2["3"]["inputs"]["text"].startswith("TrackType: SFX, TrackType:"))
-        self.assertTrue(g2["3"]["inputs"]["text"].endswith(". Length: 2 seconds"))
-        self.assertEqual(g2["6"]["inputs"]["seconds"], 2.0)
+        self.assertEqual(g2["5"]["inputs"]["seconds_total"], 2.0)
+        self.assertEqual(g2["6"]["inputs"]["seconds"], 3.0)
+        r3 = core.normalize(dict(SFX, seconds=3.0)); g3 = gen.sfx(r3, 9012)
+        self.assertEqual(g3["5"]["inputs"]["seconds_total"], 3.0)
+        self.assertEqual(g3["6"]["inputs"]["seconds"], 4.0)
 
     def test_sfx_process(self):
         import av, io
         r = core.normalize(dict(SFX, seconds=0.4))
         y, info, checks = audio.process_sfx(hit(dur=0.35, lead=0.1, tail=0.2), r)
-        self.assertEqual([c["check"] for c in checks], ["not_silent", "onset", "length", "peak"])
+        self.assertEqual([c["check"] for c in checks], ["valid_signal", "not_silent", "onset", "length", "peak"])
         self.assertTrue(all(c["ok"] for c in checks), checks)
         self.assertLessEqual(info["onset_ms"], 20.0); self.assertLessEqual(info["peak_dbfs"], -1.0)
         self.assertAlmostEqual(info["lufs"], -18.0, delta=1.0)
-        # 0.15秒の極短SEでも4検品が通り、音量揃えが効く
-        rs = core.normalize(dict(SFX, seconds=0.15))
-        ys, infos, cs = audio.process_sfx(hit(dur=0.15, lead=0.04, tail=0.05, amp=0.2), rs)
+        # 3.0秒バッファ内の0.1秒極短SEでも5検品が通り、音量揃えが効く
+        rs = core.normalize(dict(SFX, seconds=0.1))
+        ys, infos, cs = audio.process_sfx(hit(dur=0.1, lead=0.2, tail=2.7, amp=0.2), rs)
         self.assertTrue(all(c["ok"] for c in cs), cs); self.assertGreater(infos["lufs"], -30.0); self.assertLessEqual(infos["peak_dbfs"], -1.0)
-        # 無音 -> not_silent 不合格
-        _, _, c_sil = audio.process_sfx(np.zeros((2, int(0.5 * audio.SR)), np.float32), r)
-        self.assertFalse(next(c for c in c_sil if c["check"] == "not_silent")["ok"])
-        # 一定 DC（NaN 落ちの -1.0 等） -> not_silent 不合格
-        _, _, c_dc = audio.process_sfx(np.full((2, int(0.5 * audio.SR)), -1.0, np.float32), r)
-        self.assertFalse(next(c for c in c_dc if c["check"] == "not_silent")["ok"])
+        # 無音・一定 DC・微小ノイズ付き破損 DC・NaN -> valid_signal と not_silent がともに不合格
+        rng_bad = np.random.default_rng(42)
+        for bad_raw in (
+            np.zeros((2, int(0.5 * audio.SR)), np.float32),
+            np.full((2, int(0.5 * audio.SR)), -1.0, np.float32),
+            (-1.0 + rng_bad.standard_normal((2, int(0.5 * audio.SR))) * 3e-6).astype(np.float32),
+            np.full((2, int(0.5 * audio.SR)), np.nan, np.float32),
+        ):
+            _, _, c_bad = audio.process_sfx(bad_raw, r)
+            self.assertFalse(next(c for c in c_bad if c["check"] == "valid_signal")["ok"])
+            self.assertFalse(next(c for c in c_bad if c["check"] == "not_silent")["ok"])
         # 20ms超の弱いノイズ後に鳴る -> onset 不合格
         sr = audio.SR; pre_n = int(0.05 * sr); rng = np.random.default_rng(7)
         weak = (rng.standard_normal(pre_n) * 0.025).astype(np.float32)  # 約 -32 dB: audible_sfx (-35 dB閾値) に残るが onset_ms (-25 dB閾値) より低い
